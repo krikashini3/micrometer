@@ -686,10 +686,54 @@ function drawMicrometerAssembly() {
 }
 
 /**
+ * Draw the target indicator on the far (right) side of the bridge.
+ */
+function drawTargetIndicator() {
+  const targetX = 848;
+  const targetY = 520;
+  const pulse = 0.7 + 0.3 * Math.sin(elapsedTime * 4);
+  const reached =
+    Math.abs(marble.x - targetX) < 28 &&
+    Math.abs(marble.y + marble.radius - targetY) < 12;
+
+  ctx.save();
+
+  // Glowing target pad on the far ledge
+  ctx.shadowColor = reached ? "#22c55e" : "#f59e0b";
+  ctx.shadowBlur = reached ? 20 : 12 * pulse;
+  ctx.fillStyle = reached ? "#22c55e" : `rgba(245, 158, 11, ${0.75 + 0.25 * pulse})`;
+  drawRoundedRect(targetX - 26, targetY - 6, 52, 6, 3);
+  ctx.fill();
+
+  // Floating directional chevron above the target
+  const bobY = targetY - 58 + Math.sin(elapsedTime * 3.5) * 4;
+  ctx.strokeStyle = reached ? "#86efac" : "#fde68a";
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(targetX - 10, bobY - 6);
+  ctx.lineTo(targetX, bobY + 4);
+  ctx.lineTo(targetX + 10, bobY - 6);
+  ctx.stroke();
+
+  // Target label
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = reached ? "#86efac" : "#fde68a";
+  ctx.font = "700 13px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "bottom";
+  ctx.fillText(reached ? "TARGET REACHED!" : "TARGET", targetX, bobY - 12);
+
+  ctx.restore();
+}
+
+/**
  * Draw the active game screen with the pottery kiln chamber.
  */
 function drawPlayingScreen() {
   drawKilnChamber();
+  drawTargetIndicator();
   drawMicrometerAssembly();
   drawMarble();
 }
