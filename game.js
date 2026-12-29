@@ -14,6 +14,15 @@ let lastTime = 0;
 let elapsedTime = 0;
 let currentLevel = 1;
 let targetReached = false;
+let thermalTimer = 0;
+
+const piston = {
+  x: 640,
+  width: 44,
+  baseY: 360,
+  y: 360,
+  height: 28,
+};
 
 const LEVELS = {
   1: {
@@ -783,11 +792,10 @@ function drawHUD() {
   ctx.fillText(`LEVEL ${currentLevel}`, 56, 36);
   ctx.fillStyle = "#cbd5e1";
   ctx.font = "500 13px system-ui, sans-serif";
-  ctx.fillText(
-    `${levelConfig.name} • ${levelConfig.hasThermalCracks ? "Thermal Cracks Active" : "No Thermal Cracks"}`,
-    56,
-    58
-  );
+  const thermalText = levelConfig.hasThermalCracks
+    ? `Thermal Timer: ${Math.max(0, thermalTimer).toFixed(1)}s`
+    : "No Thermal Cracks";
+  ctx.fillText(`${levelConfig.name} • ${thermalText}`, 56, 58);
 
   // 2. Calibration Values (center-left)
   ctx.fillStyle = "#e2e8f0";
@@ -848,6 +856,7 @@ function nextLevel() {
   marble.vy = 0;
   marble.angle = 0;
   targetReached = false;
+  thermalTimer = cfg.thermalCrackTimer || 0;
   canvas.style.cursor = "default";
 }
 
@@ -907,10 +916,38 @@ function drawLevelCompleteOverlay() {
 }
 
 /**
+ * Draw an oscillating mechanical piston in Level 2+ for added challenge.
+ */
+function drawMechanicalPiston() {
+  if (currentLevel < 2) return;
+
+  ctx.save();
+  // Vertical piston shaft
+  ctx.fillStyle = "#64748b";
+  ctx.fillRect(piston.x - 8, 130, 16, piston.y - 130);
+
+  // Brass piston head
+  ctx.fillStyle = "#b88a44";
+  drawRoundedRect(
+    piston.x - piston.width / 2,
+    piston.y,
+    piston.width,
+    piston.height,
+    6
+  );
+  ctx.fill();
+  ctx.strokeStyle = "#3f2e12";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
  * Draw the active game screen with the pottery kiln chamber.
  */
 function drawPlayingScreen() {
   drawKilnChamber();
+  drawMechanicalPiston();
   drawTargetIndicator();
   drawMicrometerAssembly();
   drawMarble();
@@ -1054,6 +1091,23 @@ function updateMarble(dt) {
   // Rolling rotation proportional to horizontal displacement
   marble.angle += (marble.vx * dt) / marble.radius;
 
+  // Mechanical piston collision in Level 2+
+  if (currentLevel >= 2) {
+    const pLeft = piston.x - piston.width / 2;
+    const pRight = piston.x + piston.width / 2;
+    const pTop = piston.y;
+    const pBottom = piston.y + piston.height;
+    if (
+      marble.x + marble.radius > pLeft &&
+      marble.x - marble.radius < pRight &&
+      marble.y + marble.radius > pTop &&
+      marble.y - marble.radius < pBottom
+    ) {
+      marble.vx = (marble.x < piston.x ? -1 : 1) * 240;
+      marble.vy = -140;
+    }
+  }
+
   // Check if marble reached the target pad on the far ledge
   if (
     Math.abs(marble.x - 848) < 28 &&
@@ -1099,6 +1153,22 @@ function update(dt) {
         micrometer.right.max,
         micrometer.right.value + thimbleSpeed * dt
       );
+    }
+
+    // Update Level 2+ mechanical piston & thermal crack timer
+    if (currentLevel >= 2) {
+      piston.y = piston.baseY + Math.sin(elapsedTime * 2.2) * 125;
+      const cfg = LEVELS[currentLevel];
+      if (cfg && cfg.hasThermalCracks && !targetReached) {
+        thermalTimer -= dt;
+        if (thermalTimer <= 0) {
+          thermalTimer = cfg.thermalCrackTimer;
+          marble.x = 425;
+          marble.y = 502;
+          marble.vx = 0;
+          marble.vy = 0;
+        }
+      }
     }
 
     embers.forEach((ember) => {
