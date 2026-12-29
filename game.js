@@ -21,6 +21,27 @@ const embers = Array.from({ length: 18 }, (_, i) => ({
   phase: i * 0.7,
 }));
 
+const GRAVITY = 980;
+const MARBLE_FRICTION = 0.992;
+const MARBLE_BOUNCE = 0.55;
+const MARBLE_ACCEL = 720;
+
+const keys = {
+  left: false,
+  right: false,
+  up: false,
+};
+
+const marble = {
+  x: 640,
+  y: 360,
+  vx: 140,
+  vy: 0,
+  radius: 18,
+  angle: 0,
+  onGround: false,
+};
+
 const pointer = {
   x: 0,
   y: 0,
@@ -404,10 +425,61 @@ function drawKilnChamber() {
 }
 
 /**
+ * Draw the rolling ceramic/glass marble with rotation.
+ */
+function drawMarble() {
+  ctx.save();
+  ctx.translate(marble.x, marble.y);
+
+  // Subtle shadow
+  ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+  ctx.beginPath();
+  ctx.ellipse(3, 5, marble.radius * 0.95, marble.radius * 0.85, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Marble body
+  const grad = ctx.createRadialGradient(
+    -marble.radius * 0.3,
+    -marble.radius * 0.3,
+    marble.radius * 0.15,
+    0,
+    0,
+    marble.radius
+  );
+  grad.addColorStop(0, "#e0f2fe");
+  grad.addColorStop(0.45, "#38bdf8");
+  grad.addColorStop(1, "#0369a1");
+
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(0, 0, marble.radius, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Rotating inner swirl to show rolling motion
+  ctx.save();
+  ctx.rotate(marble.angle);
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, 0, marble.radius * 0.58, -0.4, 1.4);
+  ctx.stroke();
+  ctx.restore();
+
+  // Specular highlight
+  ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
+  ctx.beginPath();
+  ctx.arc(-marble.radius * 0.35, -marble.radius * 0.35, marble.radius * 0.22, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+/**
  * Draw the active game screen with the pottery kiln chamber.
  */
 function drawPlayingScreen() {
   drawKilnChamber();
+  drawMarble();
 }
 
 /**
@@ -424,6 +496,101 @@ function startGame() {
  * Update game state.
  * @param {number} dt - Delta time in seconds.
  */
+/**
+ * Update marble physics, gravity, and kiln chamber collisions.
+ * @param {number} dt
+ */
+function updateMarble(dt) {
+  if (keys.left) marble.vx -= MARBLE_ACCEL * dt;
+  if (keys.right) marble.vx += MARBLE_ACCEL * dt;
+  if (keys.up && marble.onGround) {
+    marble.vy = -420;
+    marble.onGround = false;
+  }
+
+  marble.vy += GRAVITY * dt;
+  marble.vx *= Math.pow(MARBLE_FRICTION, dt * 60);
+
+  marble.x += marble.vx * dt;
+  marble.y += marble.vy * dt;
+  marble.onGround = false;
+
+  // Kiln shelf collision (x: 390..890, y: 520..542)
+  const shelfLeft = 390;
+  const shelfRight = 890;
+  const shelfTop = 520;
+  const shelfBottom = 542;
+
+  if (
+    marble.x + marble.radius > shelfLeft &&
+    marble.x - marble.radius < shelfRight &&
+    marble.y + marble.radius > shelfTop &&
+    marble.y - marble.radius < shelfBottom
+  ) {
+    const overlapTop = marble.y + marble.radius - shelfTop;
+    const overlapBottom = shelfBottom - (marble.y - marble.radius);
+    if (overlapTop < overlapBottom && marble.vy >= 0) {
+      marble.y = shelfTop - marble.radius;
+      if (Math.abs(marble.vy) > 45) {
+        marble.vy = -marble.vy * MARBLE_BOUNCE;
+      } else {
+        marble.vy = 0;
+        marble.onGround = true;
+      }
+    } else if (marble.vy < 0) {
+      marble.y = shelfBottom + marble.radius;
+      marble.vy = -marble.vy * MARBLE_BOUNCE;
+    }
+  }
+
+  // Kiln chamber walls & floor (archLeft=280, archRight=1000, archBottom=590)
+  const archLeft = 280;
+  const archRight = 1000;
+  const archBottom = 590;
+  const archTopY = 230;
+  const archCenterX = LOGICAL_WIDTH / 2;
+  const archRadius = (archRight - archLeft) / 2;
+
+  if (marble.y + marble.radius > archBottom) {
+    marble.y = archBottom - marble.radius;
+    if (Math.abs(marble.vy) > 45) {
+      marble.vy = -marble.vy * MARBLE_BOUNCE;
+    } else {
+      marble.vy = 0;
+      marble.onGround = true;
+    }
+  }
+
+  if (marble.y >= archTopY) {
+    if (marble.x - marble.radius < archLeft) {
+      marble.x = archLeft + marble.radius;
+      marble.vx = -marble.vx * MARBLE_BOUNCE;
+    } else if (marble.x + marble.radius > archRight) {
+      marble.x = archRight - marble.radius;
+      marble.vx = -marble.vx * MARBLE_BOUNCE;
+    }
+  } else {
+    const dx = marble.x - archCenterX;
+    const dy = marble.y - archTopY;
+    const dist = Math.hypot(dx, dy);
+    const maxDist = archRadius - marble.radius;
+    if (dist > maxDist && dist > 0) {
+      const nx = dx / dist;
+      const ny = dy / dist;
+      marble.x = archCenterX + nx * maxDist;
+      marble.y = archTopY + ny * maxDist;
+      const dot = marble.vx * nx + marble.vy * ny;
+      if (dot > 0) {
+        marble.vx -= (1 + MARBLE_BOUNCE) * dot * nx;
+        marble.vy -= (1 + MARBLE_BOUNCE) * dot * ny;
+      }
+    }
+  }
+
+  // Rolling rotation proportional to horizontal displacement
+  marble.angle += (marble.vx * dt) / marble.radius;
+}
+
 function update(dt) {
   elapsedTime += dt;
 
@@ -435,6 +602,7 @@ function update(dt) {
         ember.y = 520;
       }
     });
+    updateMarble(dt);
   }
 }
 
@@ -475,10 +643,17 @@ canvas.addEventListener("pointermove", (event) => {
 });
 
 canvas.addEventListener("pointerdown", (event) => {
-  if (currentState !== GAME_STATE.TITLE) return;
   const pos = getLogicalPointer(event.clientX, event.clientY);
-  if (isInsideStartButton(pos.x, pos.y)) {
-    startGame();
+  if (currentState === GAME_STATE.TITLE) {
+    if (isInsideStartButton(pos.x, pos.y)) {
+      startGame();
+    }
+  } else if (currentState === GAME_STATE.PLAYING) {
+    const dx = pos.x - marble.x;
+    const dy = pos.y - marble.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    marble.vx += (dx / dist) * 320;
+    marble.vy += (dy / dist) * 320 - 120;
   }
 });
 
@@ -489,6 +664,38 @@ window.addEventListener("keydown", (event) => {
   ) {
     event.preventDefault();
     startGame();
+    return;
+  }
+
+  if (currentState === GAME_STATE.PLAYING) {
+    if (event.key === "ArrowLeft" || event.key === "a" || event.key === "A") {
+      keys.left = true;
+    } else if (event.key === "ArrowRight" || event.key === "d" || event.key === "D") {
+      keys.right = true;
+    } else if (
+      event.key === "ArrowUp" ||
+      event.key === "w" ||
+      event.key === "W" ||
+      event.key === " "
+    ) {
+      event.preventDefault();
+      keys.up = true;
+    }
+  }
+});
+
+window.addEventListener("keyup", (event) => {
+  if (event.key === "ArrowLeft" || event.key === "a" || event.key === "A") {
+    keys.left = false;
+  } else if (event.key === "ArrowRight" || event.key === "d" || event.key === "D") {
+    keys.right = false;
+  } else if (
+    event.key === "ArrowUp" ||
+    event.key === "w" ||
+    event.key === "W" ||
+    event.key === " "
+  ) {
+    keys.up = false;
   }
 });
 
