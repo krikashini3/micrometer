@@ -405,6 +405,14 @@ function drawKilnChamber() {
   const bridge = getBridgeBounds();
   if (bridge.widthPx > 2) {
     const isAligned = Math.abs(bridge.offsetMm) <= 1.0;
+
+    // When calibrated/aligned, draw seamless bridge rails to outer ledges
+    if (isAligned) {
+      ctx.fillStyle = "rgba(34, 197, 94, 0.35)";
+      ctx.fillRect(475, bridge.top + 4, Math.max(0, bridge.left - 475), 6);
+      ctx.fillRect(bridge.right, bridge.top + 4, Math.max(0, 805 - bridge.right), 6);
+    }
+
     ctx.fillStyle = isAligned ? "#d6c5ab" : "#c9b89e";
     ctx.fillRect(bridge.left, bridge.top, bridge.widthPx, bridge.bottom - bridge.top);
     ctx.strokeStyle = isAligned ? "#22c55e" : "#786752";
@@ -719,28 +727,40 @@ function updateMarble(dt) {
   marble.y += marble.vy * dt;
   marble.onGround = false;
 
-  // Adjustable narrow bridge collision
+  // Calibrated bridge & outer ledge collision (prevents falling through gaps when aligned)
   const bridge = getBridgeBounds();
-  if (
-    bridge.widthPx > 2 &&
-    marble.x + marble.radius > bridge.left &&
-    marble.x - marble.radius < bridge.right &&
-    marble.y + marble.radius > bridge.top &&
-    marble.y - marble.radius < bridge.bottom
-  ) {
-    const overlapTop = marble.y + marble.radius - bridge.top;
-    const overlapBottom = bridge.bottom - (marble.y - marble.radius);
-    if (overlapTop < overlapBottom && marble.vy >= 0) {
-      marble.y = bridge.top - marble.radius;
-      if (Math.abs(marble.vy) > 45) {
+  const isCalibrated = bridge.widthPx > 2 && Math.abs(bridge.offsetMm) <= 1.0;
+  const surfaces = isCalibrated
+    ? [{ left: 390, right: 890, top: bridge.top, bottom: bridge.bottom }]
+    : [
+        { left: 390, right: 475, top: 520, bottom: 542 },
+        { left: 805, right: 890, top: 520, bottom: 542 },
+        ...(bridge.widthPx > 2
+          ? [{ left: bridge.left, right: bridge.right, top: bridge.top, bottom: bridge.bottom }]
+          : []),
+      ];
+
+  for (const s of surfaces) {
+    if (
+      marble.x + marble.radius > s.left &&
+      marble.x - marble.radius < s.right &&
+      marble.y + marble.radius > s.top &&
+      marble.y - marble.radius < s.bottom
+    ) {
+      const overlapTop = marble.y + marble.radius - s.top;
+      const overlapBottom = s.bottom - (marble.y - marble.radius);
+      if (overlapTop < overlapBottom && marble.vy >= 0) {
+        marble.y = s.top - marble.radius;
+        if (Math.abs(marble.vy) > 45) {
+          marble.vy = -marble.vy * MARBLE_BOUNCE;
+        } else {
+          marble.vy = 0;
+          marble.onGround = true;
+        }
+      } else if (marble.vy < 0) {
+        marble.y = s.bottom + marble.radius;
         marble.vy = -marble.vy * MARBLE_BOUNCE;
-      } else {
-        marble.vy = 0;
-        marble.onGround = true;
       }
-    } else if (marble.vy < 0) {
-      marble.y = bridge.bottom + marble.radius;
-      marble.vy = -marble.vy * MARBLE_BOUNCE;
     }
   }
 
