@@ -18,6 +18,73 @@ let levelFailed = false;
 let failureReason = "";
 let thermalTimer = 0;
 let fogOpacity = 0;
+let shakeTime = 0;
+let wasCalibrated = false;
+let audioCtx = null;
+
+/**
+ * Play a synthesized Web Audio sound effect.
+ * @param {"tick" | "calibrated" | "bounce" | "victory" | "fail"} type
+ */
+function playSound(type) {
+  try {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    if (type === "tick") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(520, now);
+      gain.gain.setValueAtTime(0.04, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+      osc.start(now);
+      osc.stop(now + 0.04);
+    } else if (type === "calibrated") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(587.33, now);
+      osc.frequency.setValueAtTime(880, now + 0.08);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      osc.start(now);
+      osc.stop(now + 0.25);
+    } else if (type === "bounce") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(70, now + 0.08);
+      gain.gain.setValueAtTime(0.07, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.start(now);
+      osc.stop(now + 0.08);
+    } else if (type === "victory") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(523.25, now);
+      osc.frequency.setValueAtTime(659.25, now + 0.1);
+      osc.frequency.setValueAtTime(783.99, now + 0.2);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+      osc.start(now);
+      osc.stop(now + 0.45);
+    } else if (type === "fail") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(180, now);
+      osc.frequency.linearRampToValueAtTime(95, now + 0.25);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      osc.start(now);
+      osc.stop(now + 0.28);
+    }
+  } catch {
+    // Ignore audio errors if blocked by browser policy
+  }
+}
 
 const piston = {
   x: 640,
@@ -892,6 +959,8 @@ function triggerFailure(reason) {
   if (levelFailed || targetReached) return;
   levelFailed = true;
   failureReason = reason;
+  shakeTime = 0.28;
+  playSound("fail");
   canvas.style.cursor = "default";
 }
 
@@ -1285,10 +1354,12 @@ function updateMarble(dt) {
 
   // Check if marble reached the target pad on the far ledge
   if (
+    !targetReached &&
     Math.abs(marble.x - 848) < 28 &&
     Math.abs(marble.y + marble.radius - 520) < 12
   ) {
     targetReached = true;
+    playSound("victory");
   }
 
   // If marble falls onto the kiln floor, trigger failure
@@ -1299,11 +1370,21 @@ function updateMarble(dt) {
 
 function update(dt) {
   elapsedTime += dt;
+  if (shakeTime > 0) {
+    shakeTime = Math.max(0, shakeTime - dt);
+  }
 
   if (currentState === GAME_STATE.PLAYING) {
     if (levelFailed || targetReached) {
       return;
     }
+
+    const bridgeBefore = getBridgeBounds();
+    const calibratedNow = bridgeBefore.widthPx > 2 && Math.abs(bridgeBefore.offsetMm) <= 1.0;
+    if (calibratedNow && !wasCalibrated) {
+      playSound("calibrated");
+    }
+    wasCalibrated = calibratedNow;
 
     const thimbleSpeed = 10; // mm per second
     if (keys.thimbleLeftDec) {
@@ -1381,6 +1462,12 @@ function update(dt) {
  * Render the current frame.
  */
 function render() {
+  ctx.save();
+  if (shakeTime > 0) {
+    const mag = shakeTime * 22;
+    ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+  }
+
   drawBackground();
 
   if (currentState === GAME_STATE.TITLE) {
@@ -1388,6 +1475,7 @@ function render() {
   } else {
     drawPlayingScreen();
   }
+  ctx.restore();
 }
 
 /**
