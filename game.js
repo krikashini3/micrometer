@@ -11,6 +11,15 @@ const GAME_STATE = {
 
 let currentState = GAME_STATE.TITLE;
 let lastTime = 0;
+let elapsedTime = 0;
+
+const embers = Array.from({ length: 18 }, (_, i) => ({
+  x: 340 + ((i * 73) % 600),
+  y: 220 + ((i * 59) % 340),
+  radius: 1.5 + (i % 3) * 0.8,
+  speed: 14 + (i % 5) * 6,
+  phase: i * 0.7,
+}));
 
 const pointer = {
   x: 0,
@@ -216,18 +225,189 @@ function drawTitleScreen() {
 }
 
 /**
- * Draw the active game screen placeholder.
+ * Draw a pottery kiln chamber with ceramic firebrick textures,
+ * glowing furnace elements, and mechanical decorations.
+ */
+function drawKilnChamber() {
+  const pulse = 0.85 + 0.15 * Math.sin(elapsedTime * 2.4);
+
+  // Outer workshop wall
+  ctx.fillStyle = "#2b2420";
+  ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+  // Kiln outer steel & ceramic casing
+  const kilnX = 210;
+  const kilnY = 70;
+  const kilnW = 860;
+  const kilnH = 580;
+
+  ctx.save();
+  ctx.fillStyle = "#3c3530";
+  drawRoundedRect(kilnX, kilnY, kilnW, kilnH, 28);
+  ctx.fill();
+  ctx.strokeStyle = "#5c5148";
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.restore();
+
+  // Arched inner chamber
+  const archLeft = 280;
+  const archRight = 1000;
+  const archBottom = 590;
+  const archTopY = 230;
+  const archCenterX = LOGICAL_WIDTH / 2;
+  const archRadius = (archRight - archLeft) / 2;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(archLeft, archBottom);
+  ctx.lineTo(archLeft, archTopY);
+  ctx.arc(archCenterX, archTopY, archRadius, Math.PI, 0, false);
+  ctx.lineTo(archRight, archBottom);
+  ctx.closePath();
+  ctx.clip();
+
+  // Deep furnace interior gradient
+  const innerGrad = ctx.createRadialGradient(
+    archCenterX,
+    460,
+    40,
+    archCenterX,
+    410,
+    420
+  );
+  innerGrad.addColorStop(0, `rgba(255, 168, 52, ${0.42 * pulse})`);
+  innerGrad.addColorStop(0.55, "#4a2416");
+  innerGrad.addColorStop(1, "#23120c");
+  ctx.fillStyle = innerGrad;
+  ctx.fillRect(archLeft, 60, archRight - archLeft, archBottom - 60);
+
+  // Ceramic firebrick texture (staggered bricks)
+  const brickW = 64;
+  const brickH = 28;
+  for (let row = 0; row < 20; row++) {
+    const y = 70 + row * brickH;
+    const offset = (row % 2) * (brickW / 2);
+    for (let x = archLeft - brickW; x < archRight + brickW; x += brickW) {
+      const bx = x + offset;
+      const shade = ((row * 7 + Math.floor(bx / brickW) * 13) % 18) - 9;
+      ctx.fillStyle = `rgb(${112 + shade}, ${58 + Math.floor(shade / 2)}, ${40 + Math.floor(shade / 3)})`;
+      ctx.globalAlpha = 0.45;
+      ctx.fillRect(bx + 2, y + 2, brickW - 4, brickH - 4);
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  // Glowing heating coils along left and right inner walls
+  const coilPositions = [310, 365, 420, 475];
+  coilPositions.forEach((cy, idx) => {
+    const coilGlow = 0.78 + 0.22 * Math.sin(elapsedTime * 3 + idx * 0.9);
+    // Left coil
+    ctx.save();
+    ctx.shadowColor = "#ff7b00";
+    ctx.shadowBlur = 18 * coilGlow;
+    ctx.fillStyle = `rgba(255, 195, 90, ${coilGlow})`;
+    drawRoundedRect(archLeft + 10, cy, 26, 14, 6);
+    ctx.fill();
+    // Right coil
+    drawRoundedRect(archRight - 36, cy, 26, 14, 6);
+    ctx.fill();
+    ctx.restore();
+  });
+
+  // Rising glowing embers
+  embers.forEach((ember) => {
+    const flicker = 0.5 + 0.5 * Math.sin(elapsedTime * 5 + ember.phase);
+    ctx.fillStyle = `rgba(255, 200, 95, ${0.75 * flicker})`;
+    ctx.beginPath();
+    ctx.arc(ember.x, ember.y, ember.radius, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Ceramic kiln shelf / pedestal
+  ctx.fillStyle = "#c9b89e";
+  ctx.fillRect(390, 520, 500, 22);
+  ctx.fillStyle = "#9e8b70";
+  ctx.fillRect(390, 542, 500, 8);
+  // Support posts
+  ctx.fillStyle = "#8a775d";
+  ctx.fillRect(425, 550, 34, 40);
+  ctx.fillRect(821, 550, 34, 40);
+
+  ctx.restore();
+
+  // Archway cast-iron rim
+  ctx.strokeStyle = "#1f1a17";
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.moveTo(archLeft, archBottom);
+  ctx.lineTo(archLeft, archTopY);
+  ctx.arc(archCenterX, archTopY, archRadius, Math.PI, 0, false);
+  ctx.lineTo(archRight, archBottom);
+  ctx.stroke();
+
+  // Mechanical decorations: rivets around kiln casing
+  ctx.fillStyle = "#8c7d70";
+  for (let rx = kilnX + 32; rx <= kilnX + kilnW - 32; rx += 64) {
+    ctx.beginPath();
+    ctx.arc(rx, kilnY + 20, 4, 0, Math.PI * 2);
+    ctx.arc(rx, kilnY + kilnH - 20, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Top exhaust flue & damper lever
+  ctx.fillStyle = "#4b433d";
+  ctx.fillRect(archCenterX - 42, 16, 84, 56);
+  ctx.strokeStyle = "#2b2420";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(archCenterX - 42, 16, 84, 56);
+  // Damper lever
+  ctx.strokeStyle = "#b88a44";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(archCenterX + 42, 44);
+  ctx.lineTo(archCenterX + 86, 30);
+  ctx.stroke();
+  ctx.fillStyle = "#d4a656";
+  ctx.beginPath();
+  ctx.arc(archCenterX + 86, 30, 7, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Side mechanical pyrometer gauge
+  const gaugeX = 1135;
+  const gaugeY = 230;
+  ctx.save();
+  ctx.fillStyle = "#b88a44";
+  ctx.beginPath();
+  ctx.arc(gaugeX, gaugeY, 44, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#f5efe2";
+  ctx.beginPath();
+  ctx.arc(gaugeX, gaugeY, 35, 0, Math.PI * 2);
+  ctx.fill();
+  // Gauge needle
+  const needleAngle = -Math.PI * 0.75 + 0.65 * Math.PI * pulse;
+  ctx.strokeStyle = "#b23a26";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(gaugeX, gaugeY);
+  ctx.lineTo(
+    gaugeX + Math.cos(needleAngle) * 26,
+    gaugeY + Math.sin(needleAngle) * 26
+  );
+  ctx.stroke();
+  ctx.fillStyle = "#2c241d";
+  ctx.beginPath();
+  ctx.arc(gaugeX, gaugeY, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * Draw the active game screen with the pottery kiln chamber.
  */
 function drawPlayingScreen() {
-  ctx.fillStyle = "#2c241d";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.font = "600 32px system-ui, sans-serif";
-  ctx.fillText(
-    "Measurement Workspace Ready",
-    LOGICAL_WIDTH / 2,
-    LOGICAL_HEIGHT / 2
-  );
+  drawKilnChamber();
 }
 
 /**
@@ -245,7 +425,17 @@ function startGame() {
  * @param {number} dt - Delta time in seconds.
  */
 function update(dt) {
-  void dt;
+  elapsedTime += dt;
+
+  if (currentState === GAME_STATE.PLAYING) {
+    embers.forEach((ember) => {
+      ember.y -= ember.speed * dt;
+      ember.x += Math.sin(elapsedTime * 2 + ember.phase) * 8 * dt;
+      if (ember.y < 140) {
+        ember.y = 520;
+      }
+    });
+  }
 }
 
 /**
