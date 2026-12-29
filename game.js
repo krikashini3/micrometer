@@ -12,6 +12,8 @@ const GAME_STATE = {
 let currentState = GAME_STATE.TITLE;
 let lastTime = 0;
 let elapsedTime = 0;
+let currentLevel = 1;
+let targetReached = false;
 
 const embers = Array.from({ length: 18 }, (_, i) => ({
   x: 340 + ((i * 73) % 600),
@@ -729,6 +731,80 @@ function drawTargetIndicator() {
 }
 
 /**
+ * Draw the top HUD displaying level info, calibration values,
+ * bridge status, and objective progress.
+ */
+function drawHUD() {
+  const bridge = getBridgeBounds();
+  const isCalibrated = bridge.widthPx > 2 && Math.abs(bridge.offsetMm) <= 1.0;
+  const objectivesDone = (isCalibrated ? 1 : 0) + (targetReached ? 1 : 0);
+
+  // Top HUD bar
+  ctx.save();
+  ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+  drawRoundedRect(36, 16, LOGICAL_WIDTH - 72, 62, 12);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.3)";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.textBaseline = "middle";
+
+  // 1. Level Information (left)
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#fde68a";
+  ctx.font = "700 16px system-ui, sans-serif";
+  ctx.fillText(`LEVEL ${currentLevel}`, 56, 36);
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "500 13px system-ui, sans-serif";
+  ctx.fillText("Kiln Bridge Calibration", 56, 58);
+
+  // 2. Calibration Values (center-left)
+  ctx.fillStyle = "#e2e8f0";
+  ctx.font = "600 14px system-ui, sans-serif";
+  ctx.fillText(
+    `Node A: ${micrometer.left.value.toFixed(2)} mm   |   Node B: ${micrometer.right.value.toFixed(2)} mm`,
+    275,
+    36
+  );
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "500 13px system-ui, sans-serif";
+  ctx.fillText(`Bridge Width: ${bridge.widthMm.toFixed(2)} mm`, 275, 58);
+
+  // 3. Bridge Status (center-right)
+  ctx.textAlign = "center";
+  ctx.fillStyle = isCalibrated ? "#86efac" : "#fca5a5";
+  ctx.font = "700 15px system-ui, sans-serif";
+  ctx.fillText(
+    isCalibrated ? "BRIDGE: CALIBRATED" : "BRIDGE: MISALIGNED",
+    785,
+    36
+  );
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "500 13px system-ui, sans-serif";
+  ctx.fillText(
+    `Offset: ${bridge.offsetMm >= 0 ? "+" : ""}${bridge.offsetMm.toFixed(1)} mm`,
+    785,
+    58
+  );
+
+  // 4. Objective Progress (right)
+  ctx.textAlign = "right";
+  ctx.fillStyle = objectivesDone === 2 ? "#86efac" : "#fde68a";
+  ctx.font = "700 15px system-ui, sans-serif";
+  ctx.fillText(`OBJECTIVES: ${objectivesDone} / 2`, LOGICAL_WIDTH - 56, 36);
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "500 13px system-ui, sans-serif";
+  ctx.fillText(
+    `${isCalibrated ? "✓" : "○"} Align Bridge   ${targetReached ? "✓" : "○"} Reach Target`,
+    LOGICAL_WIDTH - 56,
+    58
+  );
+
+  ctx.restore();
+}
+
+/**
  * Draw the active game screen with the pottery kiln chamber.
  */
 function drawPlayingScreen() {
@@ -736,6 +812,7 @@ function drawPlayingScreen() {
   drawTargetIndicator();
   drawMicrometerAssembly();
   drawMarble();
+  drawHUD();
 }
 
 /**
@@ -854,6 +931,14 @@ function updateMarble(dt) {
 
   // Rolling rotation proportional to horizontal displacement
   marble.angle += (marble.vx * dt) / marble.radius;
+
+  // Check if marble reached the target pad on the far ledge
+  if (
+    Math.abs(marble.x - 848) < 28 &&
+    Math.abs(marble.y + marble.radius - 520) < 12
+  ) {
+    targetReached = true;
+  }
 }
 
 function update(dt) {
