@@ -42,6 +42,28 @@ const marble = {
   onGround: false,
 };
 
+const micrometer = {
+  left: {
+    value: 6.5, // mm (0..25)
+    min: 0,
+    max: 25,
+    baseX: 350,
+    y: 470,
+    thimbleRect: { x: 0, y: 0, w: 0, h: 0 },
+  },
+  right: {
+    value: 6.5, // mm (0..25)
+    min: 0,
+    max: 25,
+    baseX: 930,
+    y: 470,
+    thimbleRect: { x: 0, y: 0, w: 0, h: 0 },
+  },
+  activeNode: null, // "left" | "right" | null
+  dragStartY: 0,
+  dragStartValue: 0,
+};
+
 const pointer = {
   x: 0,
   y: 0,
@@ -475,10 +497,134 @@ function drawMarble() {
 }
 
 /**
+ * Draw a single micrometer node (sleeve, spindle, and adjustable screw thimble).
+ * @param {"left" | "right"} side
+ */
+function drawMicrometerNode(side) {
+  const node = micrometer[side];
+  const dir = side === "left" ? 1 : -1;
+  const pxPerMm = 5.2;
+  const travel = node.value * pxPerMm;
+
+  const y = node.y;
+  const sleeveStartX = node.baseX;
+  const sleeveLen = 95;
+  const spindleTipX = sleeveStartX + dir * (sleeveLen + 30 + travel);
+
+  // Mounting bracket on kiln shelf
+  ctx.fillStyle = "#5c534a";
+  drawRoundedRect(sleeveStartX - 18, y - 28, 36, 78, 6);
+  ctx.fill();
+  ctx.strokeStyle = "#2b2420";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Extending spindle
+  ctx.fillStyle = "#cbd5e1";
+  const spindleX = Math.min(sleeveStartX, spindleTipX);
+  const spindleW = Math.abs(spindleTipX - sleeveStartX);
+  ctx.fillRect(spindleX, y - 8, spindleW, 16);
+  ctx.strokeStyle = "#475569";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(spindleX, y - 8, spindleW, 16);
+
+  // Spindle measuring face
+  ctx.fillStyle = "#94a3b8";
+  ctx.fillRect(spindleTipX - (dir > 0 ? 6 : 0), y - 12, 6, 24);
+
+  // Graduated sleeve
+  const sleeveX = dir > 0 ? sleeveStartX : sleeveStartX - sleeveLen;
+  ctx.fillStyle = "#e2e8f0";
+  ctx.fillRect(sleeveX, y - 16, sleeveLen, 32);
+  ctx.strokeStyle = "#475569";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(sleeveX, y - 16, sleeveLen, 32);
+
+  // Sleeve scale ticks
+  ctx.strokeStyle = "#334155";
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 10; i++) {
+    const tx = sleeveX + (i / 10) * sleeveLen;
+    const tickH = i % 5 === 0 ? 10 : 6;
+    ctx.beginPath();
+    ctx.moveTo(tx, y - 16);
+    ctx.lineTo(tx, y - 16 + tickH);
+    ctx.stroke();
+  }
+
+  // Adjustable screw thimble
+  const thimbleW = 54;
+  const thimbleH = 48;
+  const thimbleCenterX = sleeveStartX - dir * (28 - travel * 0.35);
+  const thimbleX = thimbleCenterX - thimbleW / 2;
+  const thimbleY = y - thimbleH / 2;
+
+  node.thimbleRect = { x: thimbleX, y: thimbleY, w: thimbleW, h: thimbleH };
+
+  const isActive = micrometer.activeNode === side;
+  const thimbleGrad = ctx.createLinearGradient(0, thimbleY, 0, thimbleY + thimbleH);
+  thimbleGrad.addColorStop(0, isActive ? "#fcd34d" : "#d4a656");
+  thimbleGrad.addColorStop(0.5, isActive ? "#f59e0b" : "#b88a44");
+  thimbleGrad.addColorStop(1, "#785722");
+
+  ctx.fillStyle = thimbleGrad;
+  drawRoundedRect(thimbleX, thimbleY, thimbleW, thimbleH, 6);
+  ctx.fill();
+  ctx.strokeStyle = "#3f2e12";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Knurled screw lines on thimble
+  ctx.strokeStyle = "rgba(44, 30, 10, 0.45)";
+  ctx.lineWidth = 1.5;
+  const phaseOffset = (node.value * 4) % 6;
+  for (let ky = thimbleY + 6 + phaseOffset; ky < thimbleY + thimbleH - 4; ky += 6) {
+    ctx.beginPath();
+    ctx.moveTo(thimbleX + 6, ky);
+    ctx.lineTo(thimbleX + thimbleW - 6, ky);
+    ctx.stroke();
+  }
+
+  // Node readout label
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = "600 14px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(
+    `${side === "left" ? "Node A" : "Node B"}: ${node.value.toFixed(2)} mm`,
+    sleeveStartX,
+    y - 42
+  );
+}
+
+/**
+ * Draw the two-node micrometer assembly and gap readout.
+ */
+function drawMicrometerAssembly() {
+  drawMicrometerNode("left");
+  drawMicrometerNode("right");
+
+  // Gap readout between the two spindle tips
+  const leftTip = micrometer.left.baseX + (95 + 30 + micrometer.left.value * 5.2);
+  const rightTip = micrometer.right.baseX - (95 + 30 + micrometer.right.value * 5.2);
+  const gapMm = Math.max(0, (rightTip - leftTip) / 5.2);
+
+  ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+  drawRoundedRect(LOGICAL_WIDTH / 2 - 145, 86, 290, 38, 10);
+  ctx.fill();
+
+  ctx.fillStyle = "#fde68a";
+  ctx.font = "600 16px system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(`Spindle Gap: ${gapMm.toFixed(2)} mm`, LOGICAL_WIDTH / 2, 105);
+}
+
+/**
  * Draw the active game screen with the pottery kiln chamber.
  */
 function drawPlayingScreen() {
   drawKilnChamber();
+  drawMicrometerAssembly();
   drawMarble();
 }
 
@@ -634,12 +780,20 @@ function gameLoop(timestamp) {
 }
 
 canvas.addEventListener("pointermove", (event) => {
-  if (currentState !== GAME_STATE.TITLE) return;
   const pos = getLogicalPointer(event.clientX, event.clientY);
-  pointer.x = pos.x;
-  pointer.y = pos.y;
-  pointer.isHoveringStart = isInsideStartButton(pos.x, pos.y);
-  canvas.style.cursor = pointer.isHoveringStart ? "pointer" : "default";
+  if (currentState === GAME_STATE.TITLE) {
+    pointer.x = pos.x;
+    pointer.y = pos.y;
+    pointer.isHoveringStart = isInsideStartButton(pos.x, pos.y);
+    canvas.style.cursor = pointer.isHoveringStart ? "pointer" : "default";
+  } else if (currentState === GAME_STATE.PLAYING && micrometer.activeNode) {
+    const node = micrometer[micrometer.activeNode];
+    const deltaY = micrometer.dragStartY - pos.y;
+    node.value = Math.max(
+      node.min,
+      Math.min(node.max, micrometer.dragStartValue + deltaY * 0.12)
+    );
+  }
 });
 
 canvas.addEventListener("pointerdown", (event) => {
@@ -649,6 +803,22 @@ canvas.addEventListener("pointerdown", (event) => {
       startGame();
     }
   } else if (currentState === GAME_STATE.PLAYING) {
+    for (const side of ["left", "right"]) {
+      const r = micrometer[side].thimbleRect;
+      if (
+        pos.x >= r.x &&
+        pos.x <= r.x + r.w &&
+        pos.y >= r.y &&
+        pos.y <= r.y + r.h
+      ) {
+        micrometer.activeNode = side;
+        micrometer.dragStartY = pos.y;
+        micrometer.dragStartValue = micrometer[side].value;
+        canvas.style.cursor = "ns-resize";
+        return;
+      }
+    }
+
     const dx = pos.x - marble.x;
     const dy = pos.y - marble.y;
     const dist = Math.hypot(dx, dy) || 1;
@@ -656,6 +826,39 @@ canvas.addEventListener("pointerdown", (event) => {
     marble.vy += (dy / dist) * 320 - 120;
   }
 });
+
+window.addEventListener("pointerup", () => {
+  if (micrometer.activeNode) {
+    micrometer.activeNode = null;
+    canvas.style.cursor = "default";
+  }
+});
+
+canvas.addEventListener(
+  "wheel",
+  (event) => {
+    if (currentState !== GAME_STATE.PLAYING) return;
+    const pos = getLogicalPointer(event.clientX, event.clientY);
+    for (const side of ["left", "right"]) {
+      const r = micrometer[side].thimbleRect;
+      if (
+        pos.x >= r.x &&
+        pos.x <= r.x + r.w &&
+        pos.y >= r.y &&
+        pos.y <= r.y + r.h
+      ) {
+        event.preventDefault();
+        const node = micrometer[side];
+        node.value = Math.max(
+          node.min,
+          Math.min(node.max, node.value - Math.sign(event.deltaY) * 0.25)
+        );
+        return;
+      }
+    }
+  },
+  { passive: false }
+);
 
 window.addEventListener("keydown", (event) => {
   if (
