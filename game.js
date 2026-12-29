@@ -47,18 +47,18 @@ const keys = {
 };
 
 const marble = {
-  x: 640,
-  y: 360,
-  vx: 140,
+  x: 425,
+  y: 502,
+  vx: 0,
   vy: 0,
   radius: 18,
   angle: 0,
-  onGround: false,
+  onGround: true,
 };
 
 const micrometer = {
   left: {
-    value: 6.5, // mm (0..25)
+    value: 3.0, // mm (0..25) - starts misaligned
     min: 0,
     max: 25,
     baseX: 350,
@@ -66,7 +66,7 @@ const micrometer = {
     thimbleRect: { x: 0, y: 0, w: 0, h: 0 },
   },
   right: {
-    value: 6.5, // mm (0..25)
+    value: 11.5, // mm (0..25) - starts misaligned
     min: 0,
     max: 25,
     baseX: 930,
@@ -951,6 +951,14 @@ function updateMarble(dt) {
     Math.abs(marble.y + marble.radius - 520) < 12
   ) {
     targetReached = true;
+  }
+
+  // If marble falls onto the kiln floor, reset it to the left ledge
+  if (marble.y + marble.radius >= 589 && !targetReached) {
+    marble.x = 425;
+    marble.y = 502;
+    marble.vx = 0;
+    marble.vy = 0;
   }
 }
 
