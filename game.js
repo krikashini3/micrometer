@@ -20,6 +20,15 @@ const LEVELS = {
     name: "Introductory Kiln Chamber",
     hasThermalCracks: false,
     thermalCrackTimer: null,
+    leftStart: 3.0,
+    rightStart: 11.5,
+  },
+  2: {
+    name: "Thermal Kiln Chamber",
+    hasThermalCracks: true,
+    thermalCrackTimer: 30,
+    leftStart: 1.5,
+    rightStart: 14.0,
   },
 };
 
@@ -89,6 +98,14 @@ const startButton = {
   y: 545,
   width: 260,
   height: 60,
+  radius: 12,
+};
+
+const nextLevelButton = {
+  x: LOGICAL_WIDTH / 2 - 130,
+  y: 410,
+  width: 260,
+  height: 54,
   radius: 12,
 };
 
@@ -818,6 +835,78 @@ function drawHUD() {
 }
 
 /**
+ * Advance to the next level and reset marble & micrometer state.
+ */
+function nextLevel() {
+  currentLevel = LEVELS[currentLevel + 1] ? currentLevel + 1 : 1;
+  const cfg = LEVELS[currentLevel];
+  micrometer.left.value = cfg.leftStart;
+  micrometer.right.value = cfg.rightStart;
+  marble.x = 425;
+  marble.y = 502;
+  marble.vx = 0;
+  marble.vy = 0;
+  marble.angle = 0;
+  targetReached = false;
+  canvas.style.cursor = "default";
+}
+
+/**
+ * Draw the level completion overlay with a Next Level button.
+ */
+function drawLevelCompleteOverlay() {
+  ctx.save();
+  ctx.fillStyle = "rgba(15, 23, 42, 0.55)";
+  ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+  const cardX = LOGICAL_WIDTH / 2 - 260;
+  const cardY = 230;
+  const cardW = 520;
+  const cardH = 260;
+
+  ctx.fillStyle = "#fbf8f1";
+  drawRoundedRect(cardX, cardY, cardW, cardH, 16);
+  ctx.fill();
+  ctx.strokeStyle = "#22c55e";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#15803d";
+  ctx.font = "700 34px system-ui, sans-serif";
+  ctx.fillText(`LEVEL ${currentLevel} COMPLETE!`, LOGICAL_WIDTH / 2, 290);
+
+  ctx.fillStyle = "#4a3e33";
+  ctx.font = "500 18px system-ui, sans-serif";
+  ctx.fillText(
+    "Bridge calibrated and marble delivered safely.",
+    LOGICAL_WIDTH / 2,
+    342
+  );
+
+  // Next Level button
+  ctx.fillStyle = pointer.isHoveringNext ? "#15803d" : "#16a34a";
+  drawRoundedRect(
+    nextLevelButton.x,
+    nextLevelButton.y,
+    nextLevelButton.width,
+    nextLevelButton.height,
+    nextLevelButton.radius
+  );
+  ctx.fill();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "700 20px system-ui, sans-serif";
+  ctx.fillText(
+    "NEXT LEVEL",
+    nextLevelButton.x + nextLevelButton.width / 2,
+    nextLevelButton.y + nextLevelButton.height / 2
+  );
+  ctx.restore();
+}
+
+/**
  * Draw the active game screen with the pottery kiln chamber.
  */
 function drawPlayingScreen() {
@@ -826,6 +915,10 @@ function drawPlayingScreen() {
   drawMicrometerAssembly();
   drawMarble();
   drawHUD();
+
+  if (targetReached) {
+    drawLevelCompleteOverlay();
+  }
 }
 
 /**
@@ -887,7 +980,15 @@ function updateMarble(dt) {
         marble.y = s.top - marble.radius;
         if (Math.abs(marble.vy) > 45) {
           marble.vy = -marble.vy * MARBLE_BOUNCE;
-        } else {
+        } else if (targetReached) {
+      const hoveringNext =
+        pos.x >= nextLevelButton.x &&
+        pos.x <= nextLevelButton.x + nextLevelButton.width &&
+        pos.y >= nextLevelButton.y &&
+        pos.y <= nextLevelButton.y + nextLevelButton.height;
+      pointer.isHoveringNext = hoveringNext;
+      canvas.style.cursor = hoveringNext ? "pointer" : "default";
+    } else {
           marble.vy = 0;
           marble.onGround = true;
         }
@@ -910,6 +1011,14 @@ function updateMarble(dt) {
     marble.y = archBottom - marble.radius;
     if (Math.abs(marble.vy) > 45) {
       marble.vy = -marble.vy * MARBLE_BOUNCE;
+    } else if (targetReached) {
+      const hoveringNext =
+        pos.x >= nextLevelButton.x &&
+        pos.x <= nextLevelButton.x + nextLevelButton.width &&
+        pos.y >= nextLevelButton.y &&
+        pos.y <= nextLevelButton.y + nextLevelButton.height;
+      pointer.isHoveringNext = hoveringNext;
+      canvas.style.cursor = hoveringNext ? "pointer" : "default";
     } else {
       marble.vy = 0;
       marble.onGround = true;
@@ -1045,6 +1154,14 @@ canvas.addEventListener("pointermove", (event) => {
         node.min,
         Math.min(node.max, micrometer.dragStartValue + deltaY * 0.12)
       );
+    } else if (targetReached) {
+      const hoveringNext =
+        pos.x >= nextLevelButton.x &&
+        pos.x <= nextLevelButton.x + nextLevelButton.width &&
+        pos.y >= nextLevelButton.y &&
+        pos.y <= nextLevelButton.y + nextLevelButton.height;
+      pointer.isHoveringNext = hoveringNext;
+      canvas.style.cursor = hoveringNext ? "pointer" : "default";
     } else {
       let hoveringThimble = false;
       for (const side of ["left", "right"]) {
@@ -1071,6 +1188,18 @@ canvas.addEventListener("pointerdown", (event) => {
       startGame();
     }
   } else if (currentState === GAME_STATE.PLAYING) {
+    if (targetReached) {
+      if (
+        pos.x >= nextLevelButton.x &&
+        pos.x <= nextLevelButton.x + nextLevelButton.width &&
+        pos.y >= nextLevelButton.y &&
+        pos.y <= nextLevelButton.y + nextLevelButton.height
+      ) {
+        nextLevel();
+      }
+      return;
+    }
+
     for (const side of ["left", "right"]) {
       const r = micrometer[side].thimbleRect;
       if (
@@ -1139,6 +1268,11 @@ window.addEventListener("keydown", (event) => {
   }
 
   if (currentState === GAME_STATE.PLAYING) {
+    if (targetReached && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      nextLevel();
+      return;
+    }
     if (event.key === "ArrowLeft" || event.key === "a" || event.key === "A") {
       keys.left = true;
     } else if (event.key === "ArrowRight" || event.key === "d" || event.key === "D") {
