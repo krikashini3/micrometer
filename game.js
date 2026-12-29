@@ -15,6 +15,7 @@ let elapsedTime = 0;
 let currentLevel = 1;
 let targetReached = false;
 let thermalTimer = 0;
+let fogOpacity = 0;
 
 const piston = {
   x: 640,
@@ -862,6 +863,7 @@ function nextLevel() {
   marble.angle = 0;
   targetReached = false;
   thermalTimer = cfg.thermalCrackTimer || 0;
+  fogOpacity = 0;
   canvas.style.cursor = "default";
 }
 
@@ -981,6 +983,27 @@ function drawThermalCracks() {
 }
 
 /**
+ * Draw drifting fog in Level 2+ that gradually obscures the target indicator.
+ */
+function drawDriftingFog() {
+  if (currentLevel < 2 || fogOpacity <= 0) return;
+
+  ctx.save();
+  for (let i = 0; i < 4; i++) {
+    const fx = 815 + Math.sin(elapsedTime * 0.6 + i * 1.6) * 45 + (i - 1.5) * 24;
+    const fy = 475 + Math.cos(elapsedTime * 0.4 + i) * 14;
+    const grad = ctx.createRadialGradient(fx, fy, 10, fx, fy, 78);
+    grad.addColorStop(0, `rgba(214, 206, 194, ${fogOpacity * 0.75})`);
+    grad.addColorStop(1, "rgba(214, 206, 194, 0)");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(fx, fy, 78, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/**
  * Draw the active game screen with the pottery kiln chamber.
  */
 function drawPlayingScreen() {
@@ -988,6 +1011,7 @@ function drawPlayingScreen() {
   drawThermalCracks();
   drawMechanicalPiston();
   drawTargetIndicator();
+  drawDriftingFog();
   drawMicrometerAssembly();
   drawMarble();
   drawHUD();
@@ -1196,6 +1220,7 @@ function update(dt) {
 
     // Update Level 2+ mechanical piston, thermal crack timer, & moving cracks
     if (currentLevel >= 2) {
+      fogOpacity = Math.min(0.88, fogOpacity + 0.035 * dt);
       piston.y = piston.baseY + Math.sin(elapsedTime * 2.2) * 125;
       const cfg = LEVELS[currentLevel];
       if (cfg && cfg.hasThermalCracks && !targetReached) {
