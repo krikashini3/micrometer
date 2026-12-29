@@ -30,6 +30,10 @@ const keys = {
   left: false,
   right: false,
   up: false,
+  thimbleLeftDec: false,
+  thimbleLeftInc: false,
+  thimbleRightDec: false,
+  thimbleRightInc: false,
 };
 
 const marble = {
@@ -617,6 +621,15 @@ function drawMicrometerAssembly() {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(`Spindle Gap: ${gapMm.toFixed(2)} mm`, LOGICAL_WIDTH / 2, 105);
+
+  // Subtle controls hint at bottom
+  ctx.fillStyle = "rgba(248, 250, 252, 0.7)";
+  ctx.font = "500 14px system-ui, sans-serif";
+  ctx.fillText(
+    "Thimbles: Drag or Scroll | Q/E: Node A | J/L: Node B | Arrows/WASD: Marble",
+    LOGICAL_WIDTH / 2,
+    LOGICAL_HEIGHT - 22
+  );
 }
 
 /**
@@ -741,6 +754,32 @@ function update(dt) {
   elapsedTime += dt;
 
   if (currentState === GAME_STATE.PLAYING) {
+    const thimbleSpeed = 10; // mm per second
+    if (keys.thimbleLeftDec) {
+      micrometer.left.value = Math.max(
+        micrometer.left.min,
+        micrometer.left.value - thimbleSpeed * dt
+      );
+    }
+    if (keys.thimbleLeftInc) {
+      micrometer.left.value = Math.min(
+        micrometer.left.max,
+        micrometer.left.value + thimbleSpeed * dt
+      );
+    }
+    if (keys.thimbleRightDec) {
+      micrometer.right.value = Math.max(
+        micrometer.right.min,
+        micrometer.right.value - thimbleSpeed * dt
+      );
+    }
+    if (keys.thimbleRightInc) {
+      micrometer.right.value = Math.min(
+        micrometer.right.max,
+        micrometer.right.value + thimbleSpeed * dt
+      );
+    }
+
     embers.forEach((ember) => {
       ember.y -= ember.speed * dt;
       ember.x += Math.sin(elapsedTime * 2 + ember.phase) * 8 * dt;
@@ -786,13 +825,30 @@ canvas.addEventListener("pointermove", (event) => {
     pointer.y = pos.y;
     pointer.isHoveringStart = isInsideStartButton(pos.x, pos.y);
     canvas.style.cursor = pointer.isHoveringStart ? "pointer" : "default";
-  } else if (currentState === GAME_STATE.PLAYING && micrometer.activeNode) {
-    const node = micrometer[micrometer.activeNode];
-    const deltaY = micrometer.dragStartY - pos.y;
-    node.value = Math.max(
-      node.min,
-      Math.min(node.max, micrometer.dragStartValue + deltaY * 0.12)
-    );
+  } else if (currentState === GAME_STATE.PLAYING) {
+    if (micrometer.activeNode) {
+      const node = micrometer[micrometer.activeNode];
+      const deltaY = micrometer.dragStartY - pos.y;
+      node.value = Math.max(
+        node.min,
+        Math.min(node.max, micrometer.dragStartValue + deltaY * 0.12)
+      );
+    } else {
+      let hoveringThimble = false;
+      for (const side of ["left", "right"]) {
+        const r = micrometer[side].thimbleRect;
+        if (
+          pos.x >= r.x &&
+          pos.x <= r.x + r.w &&
+          pos.y >= r.y &&
+          pos.y <= r.y + r.h
+        ) {
+          hoveringThimble = true;
+          break;
+        }
+      }
+      canvas.style.cursor = hoveringThimble ? "ns-resize" : "default";
+    }
   }
 });
 
@@ -883,6 +939,14 @@ window.addEventListener("keydown", (event) => {
     ) {
       event.preventDefault();
       keys.up = true;
+    } else if (event.key === "q" || event.key === "Q") {
+      keys.thimbleLeftDec = true;
+    } else if (event.key === "e" || event.key === "E") {
+      keys.thimbleLeftInc = true;
+    } else if (event.key === "j" || event.key === "J") {
+      keys.thimbleRightDec = true;
+    } else if (event.key === "l" || event.key === "L") {
+      keys.thimbleRightInc = true;
     }
   }
 });
@@ -899,6 +963,14 @@ window.addEventListener("keyup", (event) => {
     event.key === " "
   ) {
     keys.up = false;
+  } else if (event.key === "q" || event.key === "Q") {
+    keys.thimbleLeftDec = false;
+  } else if (event.key === "e" || event.key === "E") {
+    keys.thimbleLeftInc = false;
+  } else if (event.key === "j" || event.key === "J") {
+    keys.thimbleRightDec = false;
+  } else if (event.key === "l" || event.key === "L") {
+    keys.thimbleRightInc = false;
   }
 });
 
