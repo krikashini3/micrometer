@@ -15,6 +15,14 @@ let elapsedTime = 0;
 let currentLevel = 1;
 let targetReached = false;
 
+const LEVELS = {
+  1: {
+    name: "Introductory Kiln Chamber",
+    hasThermalCracks: false,
+    thermalCrackTimer: null,
+  },
+};
+
 const embers = Array.from({ length: 18 }, (_, i) => ({
   x: 340 + ((i * 73) % 600),
   y: 220 + ((i * 59) % 340),
@@ -751,13 +759,18 @@ function drawHUD() {
   ctx.textBaseline = "middle";
 
   // 1. Level Information (left)
+  const levelConfig = LEVELS[currentLevel] || LEVELS[1];
   ctx.textAlign = "left";
   ctx.fillStyle = "#fde68a";
   ctx.font = "700 16px system-ui, sans-serif";
   ctx.fillText(`LEVEL ${currentLevel}`, 56, 36);
   ctx.fillStyle = "#cbd5e1";
   ctx.font = "500 13px system-ui, sans-serif";
-  ctx.fillText("Kiln Bridge Calibration", 56, 58);
+  ctx.fillText(
+    `${levelConfig.name} • ${levelConfig.hasThermalCracks ? "Thermal Cracks Active" : "No Thermal Cracks"}`,
+    56,
+    58
+  );
 
   // 2. Calibration Values (center-left)
   ctx.fillStyle = "#e2e8f0";
