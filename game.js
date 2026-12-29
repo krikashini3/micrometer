@@ -14,6 +14,8 @@ let lastTime = 0;
 let elapsedTime = 0;
 let currentLevel = 1;
 let targetReached = false;
+let levelFailed = false;
+let failureReason = "";
 let thermalTimer = 0;
 let fogOpacity = 0;
 
@@ -117,6 +119,14 @@ const startButton = {
 };
 
 const nextLevelButton = {
+  x: LOGICAL_WIDTH / 2 - 130,
+  y: 410,
+  width: 260,
+  height: 54,
+  radius: 12,
+};
+
+const restartButton = {
   x: LOGICAL_WIDTH / 2 - 130,
   y: 410,
   width: 260,
@@ -849,10 +859,12 @@ function drawHUD() {
 }
 
 /**
- * Advance to the next level and reset marble & micrometer state.
+ * Restart the current level immediately.
  */
-function nextLevel() {
-  currentLevel = LEVELS[currentLevel + 1] ? currentLevel + 1 : 1;
+function restartLevel(resetToLevelOne = false) {
+  if (resetToLevelOne) {
+    currentLevel = 1;
+  }
   const cfg = LEVELS[currentLevel];
   micrometer.left.value = cfg.leftStart;
   micrometer.right.value = cfg.rightStart;
@@ -862,9 +874,37 @@ function nextLevel() {
   marble.vy = 0;
   marble.angle = 0;
   targetReached = false;
+  levelFailed = false;
+  failureReason = "";
   thermalTimer = cfg.thermalCrackTimer || 0;
   fogOpacity = 0;
+  thermalCracks.forEach((c, i) => {
+    c.progress = i === 0 ? 0.1 : 0.35;
+  });
   canvas.style.cursor = "default";
+}
+
+/**
+ * Trigger a failure screen with a clear reason.
+ * @param {string} reason
+ */
+function triggerFailure(reason) {
+  if (levelFailed || targetReached) return;
+  levelFailed = true;
+  failureReason = reason;
+  canvas.style.cursor = "default";
+}
+
+/**
+ * Advance to the next level and reset marble & micrometer state.
+ */
+function nextLevel() {
+  if (!LEVELS[currentLevel + 1]) {
+    restartLevel(true);
+    return;
+  }
+  currentLevel += 1;
+  restartLevel(false);
 }
 
 /**
@@ -887,21 +927,24 @@ function drawLevelCompleteOverlay() {
   ctx.lineWidth = 3;
   ctx.stroke();
 
+  const isFinalVictory = !LEVELS[currentLevel + 1];
+  const titleText = isFinalVictory ? "VICTORY!" : `LEVEL ${currentLevel} COMPLETE!`;
+  const subText = isFinalVictory
+    ? "You mastered the Ceramic Micrometer & Kiln!"
+    : "Bridge calibrated and marble delivered safely.";
+  const btnText = isFinalVictory ? "PLAY AGAIN" : "NEXT LEVEL";
+
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#15803d";
   ctx.font = "700 34px system-ui, sans-serif";
-  ctx.fillText(`LEVEL ${currentLevel} COMPLETE!`, LOGICAL_WIDTH / 2, 290);
+  ctx.fillText(titleText, LOGICAL_WIDTH / 2, 290);
 
   ctx.fillStyle = "#4a3e33";
   ctx.font = "500 18px system-ui, sans-serif";
-  ctx.fillText(
-    "Bridge calibrated and marble delivered safely.",
-    LOGICAL_WIDTH / 2,
-    342
-  );
+  ctx.fillText(subText, LOGICAL_WIDTH / 2, 342);
 
-  // Next Level button
+  // Next Level / Play Again button
   ctx.fillStyle = pointer.isHoveringNext ? "#15803d" : "#16a34a";
   drawRoundedRect(
     nextLevelButton.x,
@@ -915,9 +958,60 @@ function drawLevelCompleteOverlay() {
   ctx.fillStyle = "#ffffff";
   ctx.font = "700 20px system-ui, sans-serif";
   ctx.fillText(
-    "NEXT LEVEL",
+    btnText,
     nextLevelButton.x + nextLevelButton.width / 2,
     nextLevelButton.y + nextLevelButton.height / 2
+  );
+  ctx.restore();
+}
+
+/**
+ * Draw the failure screen overlay with instant restart.
+ */
+function drawFailureOverlay() {
+  ctx.save();
+  ctx.fillStyle = "rgba(15, 23, 42, 0.65)";
+  ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+  const cardX = LOGICAL_WIDTH / 2 - 260;
+  const cardY = 230;
+  const cardW = 520;
+  const cardH = 260;
+
+  ctx.fillStyle = "#fbf8f1";
+  drawRoundedRect(cardX, cardY, cardW, cardH, 16);
+  ctx.fill();
+  ctx.strokeStyle = "#ef4444";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#b91c1c";
+  ctx.font = "700 34px system-ui, sans-serif";
+  ctx.fillText("KILN FAILURE!", LOGICAL_WIDTH / 2, 290);
+
+  ctx.fillStyle = "#4a3e33";
+  ctx.font = "500 18px system-ui, sans-serif";
+  ctx.fillText(failureReason, LOGICAL_WIDTH / 2, 342);
+
+  // Restart button
+  ctx.fillStyle = pointer.isHoveringRestart ? "#991b1b" : "#dc2626";
+  drawRoundedRect(
+    restartButton.x,
+    restartButton.y,
+    restartButton.width,
+    restartButton.height,
+    restartButton.radius
+  );
+  ctx.fill();
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "700 20px system-ui, sans-serif";
+  ctx.fillText(
+    "RESTART (R)",
+    restartButton.x + restartButton.width / 2,
+    restartButton.y + restartButton.height / 2
   );
   ctx.restore();
 }
@@ -1018,6 +1112,8 @@ function drawPlayingScreen() {
 
   if (targetReached) {
     drawLevelCompleteOverlay();
+  } else if (levelFailed) {
+    drawFailureOverlay();
   }
 }
 
@@ -1080,7 +1176,15 @@ function updateMarble(dt) {
         marble.y = s.top - marble.radius;
         if (Math.abs(marble.vy) > 45) {
           marble.vy = -marble.vy * MARBLE_BOUNCE;
-        } else if (targetReached) {
+        } else if (levelFailed) {
+      const hoveringRestart =
+        pos.x >= restartButton.x &&
+        pos.x <= restartButton.x + restartButton.width &&
+        pos.y >= restartButton.y &&
+        pos.y <= restartButton.y + restartButton.height;
+      pointer.isHoveringRestart = hoveringRestart;
+      canvas.style.cursor = hoveringRestart ? "pointer" : "default";
+    } else if (targetReached) {
       const hoveringNext =
         pos.x >= nextLevelButton.x &&
         pos.x <= nextLevelButton.x + nextLevelButton.width &&
@@ -1111,6 +1215,14 @@ function updateMarble(dt) {
     marble.y = archBottom - marble.radius;
     if (Math.abs(marble.vy) > 45) {
       marble.vy = -marble.vy * MARBLE_BOUNCE;
+    } else if (levelFailed) {
+      const hoveringRestart =
+        pos.x >= restartButton.x &&
+        pos.x <= restartButton.x + restartButton.width &&
+        pos.y >= restartButton.y &&
+        pos.y <= restartButton.y + restartButton.height;
+      pointer.isHoveringRestart = hoveringRestart;
+      canvas.style.cursor = hoveringRestart ? "pointer" : "default";
     } else if (targetReached) {
       const hoveringNext =
         pos.x >= nextLevelButton.x &&
@@ -1179,12 +1291,9 @@ function updateMarble(dt) {
     targetReached = true;
   }
 
-  // If marble falls onto the kiln floor, reset it to the left ledge
+  // If marble falls onto the kiln floor, trigger failure
   if (marble.y + marble.radius >= 589 && !targetReached) {
-    marble.x = 425;
-    marble.y = 502;
-    marble.vx = 0;
-    marble.vy = 0;
+    triggerFailure("The marble fell into the kiln!");
   }
 }
 
@@ -1192,6 +1301,10 @@ function update(dt) {
   elapsedTime += dt;
 
   if (currentState === GAME_STATE.PLAYING) {
+    if (levelFailed || targetReached) {
+      return;
+    }
+
     const thimbleSpeed = 10; // mm per second
     if (keys.thimbleLeftDec) {
       micrometer.left.value = Math.max(
@@ -1226,11 +1339,7 @@ function update(dt) {
       if (cfg && cfg.hasThermalCracks && !targetReached) {
         thermalTimer -= dt;
         if (thermalTimer <= 0) {
-          thermalTimer = cfg.thermalCrackTimer;
-          marble.x = 425;
-          marble.y = 502;
-          marble.vx = 0;
-          marble.vy = 0;
+          triggerFailure("Kiln overheated before reaching the target!");
         }
 
         const bridge = getBridgeBounds();
@@ -1246,14 +1355,12 @@ function update(dt) {
             tipX >= bridge.left &&
             tipX <= bridge.right;
 
-          if (hitMarble || hitBridge || crack.progress >= 1) {
+          if (hitMarble) {
+            triggerFailure("A thermal crack struck the marble!");
+          } else if (hitBridge) {
+            triggerFailure("A thermal crack shattered the bridge!");
+          } else if (crack.progress >= 1) {
             crack.progress = 0;
-            if (hitMarble || hitBridge) {
-              marble.x = 425;
-              marble.y = 502;
-              marble.vx = 0;
-              marble.vy = 0;
-            }
           }
         });
       }
@@ -1312,6 +1419,14 @@ canvas.addEventListener("pointermove", (event) => {
         node.min,
         Math.min(node.max, micrometer.dragStartValue + deltaY * 0.12)
       );
+    } else if (levelFailed) {
+      const hoveringRestart =
+        pos.x >= restartButton.x &&
+        pos.x <= restartButton.x + restartButton.width &&
+        pos.y >= restartButton.y &&
+        pos.y <= restartButton.y + restartButton.height;
+      pointer.isHoveringRestart = hoveringRestart;
+      canvas.style.cursor = hoveringRestart ? "pointer" : "default";
     } else if (targetReached) {
       const hoveringNext =
         pos.x >= nextLevelButton.x &&
@@ -1346,6 +1461,18 @@ canvas.addEventListener("pointerdown", (event) => {
       startGame();
     }
   } else if (currentState === GAME_STATE.PLAYING) {
+    if (levelFailed) {
+      if (
+        pos.x >= restartButton.x &&
+        pos.x <= restartButton.x + restartButton.width &&
+        pos.y >= restartButton.y &&
+        pos.y <= restartButton.y + restartButton.height
+      ) {
+        restartLevel(false);
+      }
+      return;
+    }
+
     if (targetReached) {
       if (
         pos.x >= nextLevelButton.x &&
@@ -1426,6 +1553,15 @@ window.addEventListener("keydown", (event) => {
   }
 
   if (currentState === GAME_STATE.PLAYING) {
+    if (event.key === "r" || event.key === "R") {
+      restartLevel(false);
+      return;
+    }
+    if (levelFailed && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      restartLevel(false);
+      return;
+    }
     if (targetReached && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
       nextLevel();
