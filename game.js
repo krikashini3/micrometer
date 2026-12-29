@@ -24,6 +24,11 @@ const piston = {
   height: 28,
 };
 
+const thermalCracks = [
+  { startX: 490, startY: 165, endX: 520, endY: 520, progress: 0.1, speed: 0.045 },
+  { startX: 780, startY: 165, endX: 750, endY: 520, progress: 0.35, speed: 0.04 },
+];
+
 const LEVELS = {
   1: {
     name: "Introductory Kiln Chamber",
@@ -943,10 +948,44 @@ function drawMechanicalPiston() {
 }
 
 /**
+ * Draw moving thermal crack lines in Level 2+ that threaten the marble and bridge.
+ */
+function drawThermalCracks() {
+  const cfg = LEVELS[currentLevel];
+  if (!cfg || !cfg.hasThermalCracks) return;
+
+  ctx.save();
+  thermalCracks.forEach((crack, idx) => {
+    const tipX = crack.startX + (crack.endX - crack.startX) * crack.progress;
+    const tipY = crack.startY + (crack.endY - crack.startY) * crack.progress;
+    const midX = (crack.startX + tipX) / 2 + Math.sin(elapsedTime * 3 + idx * 2) * 10;
+    const midY = (crack.startY + tipY) / 2;
+
+    ctx.shadowColor = "#ef4444";
+    ctx.shadowBlur = 12;
+    ctx.strokeStyle = "#f97316";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(crack.startX, crack.startY);
+    ctx.lineTo(midX, midY);
+    ctx.lineTo(tipX, tipY);
+    ctx.stroke();
+
+    // Glowing crack tip
+    ctx.fillStyle = "#fde047";
+    ctx.beginPath();
+    ctx.arc(tipX, tipY, 5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  ctx.restore();
+}
+
+/**
  * Draw the active game screen with the pottery kiln chamber.
  */
 function drawPlayingScreen() {
   drawKilnChamber();
+  drawThermalCracks();
   drawMechanicalPiston();
   drawTargetIndicator();
   drawMicrometerAssembly();
@@ -1155,7 +1194,7 @@ function update(dt) {
       );
     }
 
-    // Update Level 2+ mechanical piston & thermal crack timer
+    // Update Level 2+ mechanical piston, thermal crack timer, & moving cracks
     if (currentLevel >= 2) {
       piston.y = piston.baseY + Math.sin(elapsedTime * 2.2) * 125;
       const cfg = LEVELS[currentLevel];
@@ -1168,6 +1207,30 @@ function update(dt) {
           marble.vx = 0;
           marble.vy = 0;
         }
+
+        const bridge = getBridgeBounds();
+        thermalCracks.forEach((crack) => {
+          crack.progress += crack.speed * dt;
+          const tipX = crack.startX + (crack.endX - crack.startX) * crack.progress;
+          const tipY = crack.startY + (crack.endY - crack.startY) * crack.progress;
+
+          const hitMarble = Math.hypot(tipX - marble.x, tipY - marble.y) < marble.radius + 10;
+          const hitBridge =
+            bridge.widthPx > 2 &&
+            tipY >= bridge.top - 4 &&
+            tipX >= bridge.left &&
+            tipX <= bridge.right;
+
+          if (hitMarble || hitBridge || crack.progress >= 1) {
+            crack.progress = 0;
+            if (hitMarble || hitBridge) {
+              marble.x = 425;
+              marble.y = 502;
+              marble.vx = 0;
+              marble.vy = 0;
+            }
+          }
+        });
       }
     }
 
