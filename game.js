@@ -131,6 +131,28 @@ function isInsideStartButton(x, y) {
 }
 
 /**
+ * Compute the narrow bridge bounds and alignment from the two micrometer nodes.
+ */
+function getBridgeBounds() {
+  const pxPerMm = 5.2;
+  const leftTip = micrometer.left.baseX + (95 + 30 + micrometer.left.value * pxPerMm);
+  const rightTip = micrometer.right.baseX - (95 + 30 + micrometer.right.value * pxPerMm);
+  const widthPx = Math.max(0, rightTip - leftTip);
+  const center = (leftTip + rightTip) / 2;
+  const offsetMm = (center - LOGICAL_WIDTH / 2) / pxPerMm;
+  return {
+    left: leftTip,
+    right: rightTip,
+    top: 520,
+    bottom: 538,
+    widthPx,
+    widthMm: widthPx / pxPerMm,
+    center,
+    offsetMm,
+  };
+}
+
+/**
  * Draw a rounded rectangle path.
  */
 function drawRoundedRect(x, y, width, height, radius) {
@@ -371,15 +393,32 @@ function drawKilnChamber() {
     ctx.fill();
   });
 
-  // Ceramic kiln shelf / pedestal
-  ctx.fillStyle = "#c9b89e";
-  ctx.fillRect(390, 520, 500, 22);
+  // Outer kiln support ledges & posts
   ctx.fillStyle = "#9e8b70";
-  ctx.fillRect(390, 542, 500, 8);
-  // Support posts
+  ctx.fillRect(390, 520, 85, 22);
+  ctx.fillRect(805, 520, 85, 22);
   ctx.fillStyle = "#8a775d";
-  ctx.fillRect(425, 550, 34, 40);
-  ctx.fillRect(821, 550, 34, 40);
+  ctx.fillRect(415, 542, 34, 48);
+  ctx.fillRect(831, 542, 34, 48);
+
+  // Adjustable narrow bridge connected to micrometer spindle tips
+  const bridge = getBridgeBounds();
+  if (bridge.widthPx > 2) {
+    const isAligned = Math.abs(bridge.offsetMm) <= 1.0;
+    ctx.fillStyle = isAligned ? "#d6c5ab" : "#c9b89e";
+    ctx.fillRect(bridge.left, bridge.top, bridge.widthPx, bridge.bottom - bridge.top);
+    ctx.strokeStyle = isAligned ? "#22c55e" : "#786752";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bridge.left, bridge.top, bridge.widthPx, bridge.bottom - bridge.top);
+
+    // Bridge center alignment mark vs chamber centerline
+    ctx.strokeStyle = isAligned ? "#16a34a" : "#ef4444";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(bridge.center, bridge.top);
+    ctx.lineTo(bridge.center, bridge.bottom);
+    ctx.stroke();
+  }
 
   ctx.restore();
 
@@ -607,20 +646,26 @@ function drawMicrometerAssembly() {
   drawMicrometerNode("left");
   drawMicrometerNode("right");
 
-  // Gap readout between the two spindle tips
-  const leftTip = micrometer.left.baseX + (95 + 30 + micrometer.left.value * 5.2);
-  const rightTip = micrometer.right.baseX - (95 + 30 + micrometer.right.value * 5.2);
-  const gapMm = Math.max(0, (rightTip - leftTip) / 5.2);
+  // Bridge width & alignment readout
+  const bridge = getBridgeBounds();
+  const isAligned = Math.abs(bridge.offsetMm) <= 1.0;
+  const alignText = isAligned
+    ? "Aligned"
+    : `Offset: ${bridge.offsetMm >= 0 ? "+" : ""}${bridge.offsetMm.toFixed(1)} mm`;
 
   ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
-  drawRoundedRect(LOGICAL_WIDTH / 2 - 145, 86, 290, 38, 10);
+  drawRoundedRect(LOGICAL_WIDTH / 2 - 210, 86, 420, 38, 10);
   ctx.fill();
 
-  ctx.fillStyle = "#fde68a";
+  ctx.fillStyle = isAligned ? "#86efac" : "#fde68a";
   ctx.font = "600 16px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(`Spindle Gap: ${gapMm.toFixed(2)} mm`, LOGICAL_WIDTH / 2, 105);
+  ctx.fillText(
+    `Bridge Width: ${bridge.widthMm.toFixed(2)} mm  |  ${alignText}`,
+    LOGICAL_WIDTH / 2,
+    105
+  );
 
   // Subtle controls hint at bottom
   ctx.fillStyle = "rgba(248, 250, 252, 0.7)";
@@ -674,22 +719,19 @@ function updateMarble(dt) {
   marble.y += marble.vy * dt;
   marble.onGround = false;
 
-  // Kiln shelf collision (x: 390..890, y: 520..542)
-  const shelfLeft = 390;
-  const shelfRight = 890;
-  const shelfTop = 520;
-  const shelfBottom = 542;
-
+  // Adjustable narrow bridge collision
+  const bridge = getBridgeBounds();
   if (
-    marble.x + marble.radius > shelfLeft &&
-    marble.x - marble.radius < shelfRight &&
-    marble.y + marble.radius > shelfTop &&
-    marble.y - marble.radius < shelfBottom
+    bridge.widthPx > 2 &&
+    marble.x + marble.radius > bridge.left &&
+    marble.x - marble.radius < bridge.right &&
+    marble.y + marble.radius > bridge.top &&
+    marble.y - marble.radius < bridge.bottom
   ) {
-    const overlapTop = marble.y + marble.radius - shelfTop;
-    const overlapBottom = shelfBottom - (marble.y - marble.radius);
+    const overlapTop = marble.y + marble.radius - bridge.top;
+    const overlapBottom = bridge.bottom - (marble.y - marble.radius);
     if (overlapTop < overlapBottom && marble.vy >= 0) {
-      marble.y = shelfTop - marble.radius;
+      marble.y = bridge.top - marble.radius;
       if (Math.abs(marble.vy) > 45) {
         marble.vy = -marble.vy * MARBLE_BOUNCE;
       } else {
@@ -697,7 +739,7 @@ function updateMarble(dt) {
         marble.onGround = true;
       }
     } else if (marble.vy < 0) {
-      marble.y = shelfBottom + marble.radius;
+      marble.y = bridge.bottom + marble.radius;
       marble.vy = -marble.vy * MARBLE_BOUNCE;
     }
   }
